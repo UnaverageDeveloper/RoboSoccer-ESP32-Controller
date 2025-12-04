@@ -1,0 +1,62 @@
+#include <esp_now.h>
+#include <WiFi.h>
+
+typedef struct {
+  int16_t j1x;
+  int16_t j1y;
+  int16_t j2x;
+  int16_t j2y;
+} RxData;
+
+RxData rxData;
+volatile bool dataUpdated = false;
+
+void onDataRecv(const uint8_t *mac_addr, const uint8_t *incomingData, int len) {
+  if (len == sizeof(RxData)) {
+    memcpy((void *)&rxData, incomingData, sizeof(RxData));
+    dataUpdated = true;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  WiFi.mode(WIFI_STA);
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("Error initializing ESP-NOW");
+    while (true) {}
+  }
+
+  esp_now_register_recv_cb(onDataRecv);
+
+  // setup your motor pins here (pinMode, etc.)
+}
+
+void driveFromSticks() {
+  int x = rxData.j1x;
+  int y = rxData.j1y;
+
+  int left = y + x;
+  int right = y - x;
+
+  left = constrain(left, -1000, 1000);
+  right = constrain(right, -1000, 1000);
+
+  int leftSpeed = map(abs(left), 0, 1000, 0, 255);
+  int rightSpeed = map(abs(right), 0, 1000, 0, 255);
+
+  bool leftForward = left >= 0;
+  bool rightForward = right >= 0;
+
+  // Here plug into your existing motor code:
+  // digitalWrite / analogWrite according to leftForward/rightForward and leftSpeed/rightSpeed
+}
+
+void loop() {
+  if (dataUpdated) {
+    dataUpdated = false;
+    driveFromSticks();
+  }
+
+  // You can also add failsafe: if no data for X ms, stop motors
+}
