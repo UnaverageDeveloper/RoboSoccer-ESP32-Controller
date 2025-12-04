@@ -1,0 +1,71 @@
+#include <esp_now.h>
+#include <WiFi.h>
+
+#define J1X_PIN 34
+#define J1Y_PIN 35
+#define J2X_PIN 32
+#define J2Y_PIN 33
+
+typedef struct {
+  int16_t j1x;
+  int16_t j1y;
+  int16_t j2x;
+  int16_t j2y;
+} TxData;
+
+TxData txData;
+
+uint8_t receiverMac[] = {0x24, 0x0A, 0xC4, 0x12, 0x34, 0x56};  // change to your receiver MAC
+
+void onDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(J1X_PIN, INPUT);
+  pinMode(J1Y_PIN, INPUT);
+  pinMode(J2X_PIN, INPUT);
+  pinMode(J2Y_PIN, INPUT);
+
+  WiFi.mode(WIFI_STA);
+  if (esp_now_init() != ESP_OK) {
+    Serial.println("Error initializing ESP-NOW");
+    while (true) {}
+  }
+
+  esp_now_register_send_cb(onDataSent);
+
+  esp_now_peer_info_t peerInfo = {};
+  memcpy(peerInfo.peer_addr, receiverMac, 6);
+  peerInfo.channel = 0;
+  peerInfo.encrypt = false;
+
+  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
+    Serial.println("Failed to add peer");
+    while (true) {}
+  }
+}
+
+int16_t mapAnalog(int val) {
+  return map(val, 0, 4095, -1000, 1000);
+}
+
+void loop() {
+  int a1x = analogRead(J1X_PIN);
+  int a1y = analogRead(J1Y_PIN);
+  int a2x = analogRead(J2X_PIN);
+  int a2y = analogRead(J2Y_PIN);
+
+  txData.j1x = mapAnalog(a1x);
+  txData.j1y = mapAnalog(a1y);
+  txData.j2x = mapAnalog(a2x);
+  txData.j2y = mapAnalog(a2y);
+
+  esp_err_t result = esp_now_send(receiverMac, (uint8_t *)&txData, sizeof(txData));
+  if (result != ESP_OK) {
+    Serial.println("Send error");
+  }
+
+  delay(20);  // ~50 Hz update
+}
